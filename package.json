@@ -1,0 +1,13 @@
+{
+  "name": "news-search",
+  "version": "1.0.0",
+  "private": true,
+  "description": "키워드를 넣으면 관련 뉴스를 카드로 모아 보여주는 뉴스 검색 사이트",
+  "type": "module",
+  "scripts": {
+    "dev": "node dev-server.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  }
+}

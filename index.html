@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>news-search — 뉴스 검색</title>
+    <meta name="description" content="키워드를 넣으면 관련 뉴스를 카드로 모아 보여주는 뉴스 검색 사이트" />
+
+    <!-- Pretendard: SF Pro가 없는 환경(Windows/Android)의 대체 서체. DESIGN.md §Typography -->
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+    />
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      // Tailwind 기본 screens(640/768/1024/1280)는 DESIGN.md의 브레이크포인트와
+      // 어긋납니다. 반드시 덮어씁니다. DESIGN.md §구현 참고 / PRD §F8
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              primary: '#0066cc',
+              'primary-focus': '#0071e3',
+              ink: '#1d1d1f',
+              'ink-80': '#333333',
+              'ink-48': '#7a7a7a',
+              parchment: '#f5f5f7',
+              pearl: '#fafafc',
+              hairline: '#e0e0e0',
+            },
+            borderRadius: { card: '18px', pill: '9999px' },
+            maxWidth: { content: '980px' },
+            screens: { xs: '481px', sm: '641px', lg: '1068px', xl: '1441px' },
+          },
+        },
+      };
+    </script>
+
+    <link rel="stylesheet" href="style.css" />
+  </head>
+
+  <body>
+    <!-- 화면에서 순수 검정이 등장하는 유일한 곳. DESIGN.md §app-header -->
+    <header class="app-header">
+      <div class="app-header__inner">
+        <button class="app-header__brand" id="brand-home" type="button" title="처음 화면으로">
+          news&#8209;search
+        </button>
+        <nav class="app-header__nav">
+          <a
+            href="https://developers.naver.com/docs/serviceapi/search/news/news.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >API 문서</a
+          >
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="search-hero" id="hero">
+        <div class="search-hero__inner">
+          <h1 class="search-hero__title" id="hero-title">무슨 뉴스를 찾고 계신가요?</h1>
+          <p class="search-hero__lead" id="hero-lead">키워드 하나로 관련 기사를 모아 봅니다.</p>
+
+          <form class="search-bar" id="search-form" role="search" autocomplete="off">
+            <div class="search-field">
+              <svg class="search-field__icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M6.5 1a5.5 5.5 0 1 0 3.4 9.83l3.63 3.64a.75.75 0 1 0 1.07-1.06l-3.64-3.63A5.5 5.5 0 0 0 6.5 1Zm-4 5.5a4 4 0 1 1 8 0 4 4 0 0 1-8 0Z"
+                />
+              </svg>
+              <input
+                class="search-field__input"
+                id="search-input"
+                type="text"
+                name="q"
+                placeholder="검색어를 입력하세요"
+                aria-label="뉴스 검색어"
+              />
+              <button
+                class="search-clear"
+                id="search-clear"
+                type="button"
+                aria-label="검색어 지우기"
+                hidden
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0ZM5.72 4.72 8 7l2.28-2.28a.75.75 0 1 1 1.06 1.06L9.06 8l2.28 2.28a.75.75 0 1 1-1.06 1.06L8 9.06l-2.28 2.28a.75.75 0 0 1-1.06-1.06L6.94 8 4.66 5.78a.75.75 0 0 1 1.06-1.06Z"
+                  />
+                </svg>
+              </button>
+            </div>
+            <button class="search-submit" type="submit">검색</button>
+          </form>
+
+          <!-- F2. 인기 키워드 칩 (고정 프리셋 8개) — script.js가 채웁니다 -->
+          <div class="chip-row" id="chip-row" role="group" aria-label="인기 키워드"></div>
+        </div>
+      </section>
+
+      <!-- F4/F5. sticky 결과 툴바. DESIGN.md §results-toolbar -->
+      <section class="results-toolbar" id="toolbar" hidden>
+        <div class="results-toolbar__inner">
+          <p class="results-toolbar__count" id="result-count"></p>
+          <div class="results-toolbar__controls">
+            <div class="sort-group" id="sort-group" role="group" aria-label="정렬">
+              <button class="sort-segment" type="button" data-sort="sim">정확도순</button>
+              <button class="sort-segment" type="button" data-sort="date">최신순</button>
+            </div>
+            <input
+              class="refine-input"
+              id="refine-input"
+              type="text"
+              placeholder="결과 내에서 좁히기"
+              aria-label="결과 내에서 좁히기"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+      </section>
+
+      <!-- 상태에 따라 이 영역만 교체됩니다 (초기/로딩/결과/결과없음/에러) -->
+      <section class="results" id="results" aria-live="polite" aria-busy="false"></section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer__inner">
+        <p>뉴스 데이터 제공: 네이버 검색 API</p>
+        <p>news-search · 검색 결과의 저작권은 각 언론사에 있습니다.</p>
+      </div>
+    </footer>
+
+    <script src="script.js"></script>
+  </body>
+</html>

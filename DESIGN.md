@@ -1,3 +1,4 @@
+
 ---
 version: alpha
 name: news-search-design

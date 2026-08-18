@@ -1,10 +1,11 @@
 # PRD — news-search (네이버 뉴스 검색 사이트)
 
 > DAY 5 실습 · 2026-08-18
-> 문서 버전: v1.1
+> 문서 버전: v1.2
 > 디자인 토큰의 원본은 `DESIGN.md`입니다. 이 문서에는 수치를 복제하지 않고 방향성만 적습니다.
 
 **변경 이력**
+- v1.2 — 네이버 검색 API의 NAVER API HUB 이관(2026-06-25 출시 / 07-31 개발자센터 신규 신청 종료) 반영. §4.1 엔드포인트·인증 헤더 전면 교체, §F6 오류 응답 이중 구조 추가, §8 호출 한도 갱신
 - v1.1 — `DESIGN.md`(Apple 디자인 분석 기반) 확정에 따라 §F8 브레이크포인트를 480/640/1068/1440 기준으로 교체, §7 디자인 가이드를 확정 규칙과 일치시킴(그림자 전면 금지·hover 미정의·단일 강조색 3개소 한정)
 - v1.0 — 최초 작성
 
@@ -80,31 +81,55 @@
 |---|---|---|
 | 프론트 | HTML + Tailwind CDN + Vanilla JS | 빌드 없이 바로 시작, 오늘 범위에 충분 |
 | 서버 | Vercel Serverless Function (`/api/news.js`) | 키 은닉 + CORS 우회, 무료 요금제 포함 |
-| 외부 API | 네이버 검색 API (뉴스) | 일 25,000회 무료, 카드 없이 2분 발급 |
+| 외부 API | **NAVER API HUB** (네이버클라우드 플랫폼) | 검색 API가 2026-06-25부로 이곳으로 이관됨 |
 | 배포 | Vercel | GitHub 연결 후 푸시 = 자동 배포 |
 | 로컬 실행 | `vercel dev` | `.env.local`을 읽고 `/api`를 함께 띄워야 하므로 Live Server로는 안 됨 |
 
-### 4.1 API 스펙 (요약)
+### 4.1 API 스펙 (NAVER API HUB)
+
+> ⚠️ 2026년 6월 25일 NAVER API HUB 출시, 7월 31일 개발자센터 신규 신청 종료.
+> **인터넷에 있는 대부분의 예제(`openapi.naver.com` + `X-Naver-Client-Id`)는 더 이상 쓸 수 없습니다.**
+> 기존 방식은 2027년 6월 30일까지만 한시 지원되며, 그것도 7월 30일 이전 신청자에 한합니다.
+
 ```
-GET https://openapi.naver.com/v1/search/news.json
-  ?query={검색어}&display=20&sort={date|sim}&start={1..}
+GET https://naverapihub.apigw.ntruss.com/search/v1/news
+  ?query={검색어}&display=20&start=1&sort={sim|date}&format=json
 
 Headers:
-  X-Naver-Client-Id: {NAVER_CLIENT_ID}
-  X-Naver-Client-Secret: {NAVER_CLIENT_SECRET}
+  X-NCP-APIGW-API-KEY-ID: {HUB Client ID}
+  X-NCP-APIGW-API-KEY: {HUB Client Secret}
 ```
 
-응답 `items[]` 각 항목:
+**쿼리 파라미터**
+
+| 필드 | 필수 | 값 |
+|---|---|---|
+| `query` | ✅ | 검색어 (UTF-8 인코딩) |
+| `display` | | 1~100, 기본 10 → 이 프로젝트는 **20** |
+| `start` | | 1~1000, 기본 1 |
+| `sort` | | `sim`(정확도, 기본) \| `date`(최신순) |
+| `format` | | `json`(기본) \| `xml` → **json 명시** |
+
+**응답 `items[]`** — 기존 개발자센터 방식과 동일합니다.
 
 | 필드 | 용도 |
 |---|---|
 | `title` | 카드 제목 — `<b>` 태그와 HTML 엔티티 포함됨, 정리 필요 |
 | `description` | 카드 요약 — 동일하게 정리 필요 |
-| `link` | 네이버 뉴스 링크 (없을 수 있음) |
-| `originallink` | 언론사 원문 링크 — **카드 클릭 시 우선 사용** |
-| `pubDate` | RFC 1123 형식 (`Tue, 18 Aug 2026 09:30:00 +0900`) — 한국식으로 변환 |
+| `link` | 네이버 뉴스 URL (네이버 미제공 기사는 원문 URL) |
+| `originallink` | 언론사 원문 URL — **카드 클릭 시 우선 사용** |
+| `pubDate` | RFC 1123 형식 — 한국식으로 변환 |
 
 > 출처(언론사)명은 응답에 없습니다. `originallink`의 도메인에서 추출해 표시합니다.
+
+**구 방식 → HUB 변경 대조표** (마이그레이션 시 이 네 줄만 바뀝니다)
+
+| 항목 | 기존 | HUB |
+|---|---|---|
+| 도메인 | `openapi.naver.com` | `naverapihub.apigw.ntruss.com` |
+| 경로 | `/v1/search/news.json` | `/search/v1/news` |
+| ID 헤더 | `X-Naver-Client-Id` | `X-NCP-APIGW-API-KEY-ID` |
+| Secret 헤더 | `X-Naver-Client-Secret` | `X-NCP-APIGW-API-KEY` |
 
 ### 4.2 🔐 API 키 보호 규칙 (최우선)
 
@@ -120,8 +145,8 @@ Headers:
 **필수 조치 4가지**
 1. `.env.local` 파일에만 키를 적는다
    ```
-   NAVER_CLIENT_ID=발급받은_아이디
-   NAVER_CLIENT_SECRET=발급받은_시크릿
+   NCP_APIGW_API_KEY_ID=발급받은_아이디
+   NCP_APIGW_API_KEY=발급받은_시크릿
    ```
 2. `.gitignore`에 아래 항목이 있는지 **커밋 전 반드시 확인**
    ```
@@ -133,7 +158,7 @@ Headers:
    .DS_Store
    Thumbs.db
    ```
-3. 서버리스 함수는 `process.env.NAVER_CLIENT_ID` / `process.env.NAVER_CLIENT_SECRET`로만 키를 읽는다
+3. 서버리스 함수는 `process.env.NCP_APIGW_API_KEY_ID` / `process.env.NCP_APIGW_API_KEY`로만 키를 읽는다 (환경변수는 밑줄, HTTP 헤더는 하이픈 — §4.1 참조)
 4. Vercel 대시보드 → Settings → Environment Variables에 같은 두 값을 등록한다 (등록 후 재배포 필요)
 
 **절대 금지**
@@ -147,7 +172,7 @@ Headers:
 **커밋 전 자가 점검**
 ```bash
 git status              # .env.local이 목록에 없어야 함
-grep -r "NAVER_CLIENT" . --exclude-dir=node_modules --exclude=.env.local
+grep -r "NCP_APIGW_API_KEY" . --exclude-dir=node_modules --exclude=.env.local
                         # api/news.js의 process.env 참조 외에는 나오면 안 됨
 ```
 
@@ -229,9 +254,12 @@ grep -r "NAVER_CLIENT" . --exclude-dir=node_modules --exclude=.env.local
 | 상황 | 사용자에게 보여줄 문구 |
 |---|---|
 | 네트워크 실패 | 인터넷 연결을 확인해주세요 |
-| 401 / 403 | 서버 설정에 문제가 있습니다 (환경변수 미등록 의심) |
+| 401 / 403 | 서버 설정에 문제가 있습니다 (헤더 이름·키 확인) |
 | 429 | 오늘 요청이 많습니다. 잠시 후 다시 시도해주세요 |
 | 500 등 | 일시적인 오류입니다. 다시 시도해주세요 |
+
+**HUB의 오류 응답은 두 종류입니다.** 검색 로직 오류는 평면형 `{ errorCode, errorMessage }`(`SE01` 잘못된 쿼리 / `SE02` display 범위 / `SE03` start 범위 / `SE04` sort 오타 / `SE05` 존재하지 않는 검색 API / `SE06` 인코딩 / `SE99` 시스템 오류)로 오고, 인증·경로 오류는 API Gateway가 중첩형 `{ error: { errorCode, message, details } }`로 돌려줍니다.
+→ **HTTP 상태 코드를 먼저 보고, 두 형태를 모두 파싱**해야 합니다. `errorCode` 하나만 읽으면 Gateway 인증 오류를 놓칩니다.
 
 - 원본 에러 메시지·스택은 화면에 노출하지 않습니다 (콘솔에만)
 - 서버리스 함수는 실패 시에도 `{ error: "...", items: [] }` 형태로 일관되게 응답
@@ -290,10 +318,11 @@ grep -r "NAVER_CLIENT" . --exclude-dir=node_modules --exclude=.env.local
 
 ### 기술 제약
 - `display`는 20으로 고정 (최대 100이지만 수업 범위는 20)
-- 네이버 API는 `start` 최대 1000까지만 지원
-- 일 25,000회 호출 제한 — 개발 중 무한 루프 호출 주의
+- `start`는 최대 1000까지만 지원
+- **호출 한도**: HUB 뉴스 검색 공식 문서는 하루 25,000회로 안내하고, HUB 개요 FAQ는 검색 API 통합 월 775,000건으로 안내합니다. 두 문서의 표현이 다르므로 **HUB 콘솔의 Application 이용량 화면을 기준으로 확인**할 것. 키당 최대 50 RPS, 초과 시 429
+- 현재 한시 무료. 향후 유료 요금제 도입 예정 공지가 있으므로 장기 운영 시 재확인 필요
 - 정적 `index.html`은 Live Server로 열리지만 `/api/news`는 뜨지 않습니다. **로컬 테스트는 `vercel dev`로**
-- 네이버 개발자센터 → 애플리케이션 설정에 `http://localhost:3000`과 배포 주소 둘 다 등록
+- **인터넷 예제 주의**: 검색 결과 상위에 나오는 네이버 뉴스 API 예제는 대부분 구 방식입니다. Claude Code에도 §4.1의 HUB 스펙을 명시적으로 전달할 것
 
 ### 범위 제약
 - 오늘 안에 배포까지 끝냅니다. 선택 기능은 필수 9개가 모두 동작한 뒤에 착수
