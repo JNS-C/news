@@ -550,37 +550,6 @@ input {
   transform: scale(0.99); /* 카드는 크므로 0.95보다 약하게 */
 }
 
-/* 제목·요약과 썸네일을 나란히. 이미지가 없으면 텍스트가 폭을 다 씁니다 */
-.article-card__main {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s-md);
-  flex: 1;
-  min-width: 0;
-}
-
-.article-card__text {
-  flex: 1;
-  min-width: 0;
-}
-
-/* 썸네일 = 카드 내 인라인 요소 → {rounded.sm} 8px. DESIGN.md §Shapes */
-.article-card__thumb {
-  flex: none;
-  width: 72px;
-  height: 72px;
-  object-fit: cover;
-  border-radius: var(--r-sm);
-  background: var(--skeleton); /* 로드 전 빈 칸이 튀지 않도록 */
-}
-
-@media (min-width: 641px) {
-  .article-card__thumb {
-    width: 96px;
-    height: 96px;
-  }
-}
-
 .article-card__title {
   margin: 0;
   font-size: 17px; /* ≤640: body-strong */

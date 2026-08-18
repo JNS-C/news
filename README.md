@@ -91,24 +91,14 @@ GET /api/news?q={검색어}&sort={sim|date}&start={1..1000}
     "link": "https://…",
     "source": "example.com",
     "pubDateISO": "2026-08-18T00:30:00.000Z",
-    "pubDateText": "2026.08.18 09:30",
-    "image": "https://…/thumb.jpg"
+    "pubDateText": "2026.08.18 09:30"
   }]
 }
 ```
 
 `title`·`summary`는 서버에서 HTML 태그 제거·엔티티 디코딩·공백 정리를 마친 순수 텍스트입니다. 따라서 클라이언트는 `textContent`만 쓰면 되고, `innerHTML`을 쓰지 않습니다.
 
-### 대표 이미지 (`image`)
-
-**HUB 응답에는 이미지 필드가 없습니다.** `items[]`가 주는 것은 `title`, `description`, `link`, `originallink`, `pubDate` 다섯 개뿐입니다.
-
-그래서 서버가 원문 페이지의 `<head>`에서 `og:image`(없으면 `twitter:image`)를 읽어 채웁니다.
-
-- 20건을 **동시에** 조회합니다 (실측 전체 ~0.7초)
-- 건당 타임아웃 3초, `<head>` 앞 96KB만 읽고 연결을 끊습니다 — 본문은 내려받지 않습니다
-- 실패해도 해당 건만 `"image": null`이 되고, 검색 결과 자체는 정상 응답합니다
-- 클라이언트는 이미지 로드 실패 시(핫링크 차단·404·mixed content) 썸네일을 DOM에서 제거해 빈 자리를 남기지 않습니다
+> **썸네일은 제공하지 않습니다.** HUB 응답의 `items[]`는 `title`, `description`, `link`, `originallink`, `pubDate` 다섯 개뿐이라 이미지 URL이 없습니다. 원문 페이지에서 `og:image`를 읽어오는 방식을 시도해봤으나, 응답 시간의 87%(평균 524ms, 최대 1.3초)를 차지해 제거했습니다. 검색 응답은 현재 50~110ms입니다.
 
 **에러 응답** — 실패해도 모양이 같습니다.
 

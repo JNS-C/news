@@ -215,26 +215,8 @@
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
 
-    const main = element('div', 'article-card__main');
-    const text = element('div', 'article-card__text');
-    text.appendChild(element('h2', 'article-card__title', item.title));
-    if (item.summary) text.appendChild(element('p', 'article-card__summary', item.summary));
-    main.appendChild(text);
-
-    // 대표 이미지는 있을 때만. 로드에 실패하면(핫링크 차단·404·mixed content)
-    // 빈 자리를 남기지 않고 통째로 제거합니다.
-    if (item.image) {
-      const thumb = element('img', 'article-card__thumb');
-      thumb.src = item.image;
-      thumb.alt = '';
-      thumb.loading = 'lazy';
-      thumb.decoding = 'async';
-      thumb.referrerPolicy = 'no-referrer';
-      thumb.addEventListener('error', () => thumb.remove(), { once: true });
-      main.appendChild(thumb);
-    }
-
-    link.appendChild(main);
+    link.appendChild(element('h2', 'article-card__title', item.title));
+    if (item.summary) link.appendChild(element('p', 'article-card__summary', item.summary));
 
     const meta = element('div', 'article-card__meta');
     const dateText = displayTime(item);

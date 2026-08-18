@@ -88,79 +88,6 @@ function extractSource(originallink, link) {
   }
 }
 
-/**
- * 대표 이미지 조회.
- *
- * HUB 응답의 items[]는 title/description/link/originallink/pubDate 다섯 개뿐이고
- * 이미지 URL을 주지 않습니다. 그래서 원문 페이지의 <head>에서 og:image만 읽어옵니다.
- * 본문은 건드리지 않습니다 — <head> 앞부분만 읽고 즉시 연결을 끊습니다.
- */
-const OG_TIMEOUT_MS = 3000;
-const OG_MAX_BYTES = 96 * 1024; // og:image 는 통상 <head> 앞쪽에 있습니다
-const OG_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
-
-const OG_PATTERNS = [
-  /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
-  /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
-  /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
-];
-
-/** 상대 경로를 절대 URL로 바꾸고, http(s)가 아닌 것은 버립니다. */
-function resolveImageUrl(raw, pageUrl) {
-  try {
-    const resolved = new URL(raw, pageUrl);
-    return resolved.protocol === 'http:' || resolved.protocol === 'https:' ? resolved.href : null;
-  } catch {
-    return null;
-  }
-}
-
-async function fetchOgImage(pageUrl) {
-  if (!pageUrl) return null;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), OG_TIMEOUT_MS);
-  try {
-    const res = await fetch(pageUrl, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: { 'User-Agent': OG_USER_AGENT, Accept: 'text/html' },
-    });
-    if (!res.ok || !res.body) return null;
-
-    // 전체를 내려받지 않고 앞부분만 읽습니다.
-    const reader = res.body.getReader();
-    const chunks = [];
-    let received = 0;
-    while (received < OG_MAX_BYTES) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(Buffer.from(value));
-      received += value.length;
-    }
-    controller.abort(); // 나머지 다운로드 중단
-
-    const html = Buffer.concat(chunks).toString('utf8');
-    for (const pattern of OG_PATTERNS) {
-      const match = html.match(pattern);
-      if (match) return resolveImageUrl(match[1], res.url || pageUrl);
-    }
-    return null;
-  } catch {
-    // 타임아웃·차단·네트워크 오류 — 이미지는 없어도 되는 정보이므로 조용히 넘어갑니다.
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** 20건을 동시에 조회합니다. 하나가 실패해도 나머지에 영향이 없습니다. */
-async function attachImages(items) {
-  const images = await Promise.all(items.map((item) => fetchOgImage(item.link)));
-  return items.map((item, index) => ({ ...item, image: images[index] }));
-}
-
 function normalizeItem(item) {
   return {
     title: clean(item.title),
@@ -286,23 +213,12 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: MESSAGES.transient, items: [] });
   }
 
-  const items = (payload.items ?? []).map(normalizeItem);
-
-  // 대표 이미지는 부가 정보입니다. 전부 실패해도 검색 결과 자체는 그대로 나갑니다.
-  let withImages;
-  try {
-    withImages = await attachImages(items);
-  } catch (error) {
-    console.error('[api/news] og:image 조회 실패, 이미지 없이 응답합니다:', error);
-    withImages = items.map((item) => ({ ...item, image: null }));
-  }
-
   return res.status(200).json({
     query,
     sort,
     start,
     display: DISPLAY,
     total: payload.total ?? 0,
-    items: withImages,
+    items: (payload.items ?? []).map(normalizeItem),
   });
 }
