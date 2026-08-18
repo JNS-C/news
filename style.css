@@ -345,7 +345,14 @@ input {
   line-height: 1.43;
   letter-spacing: -0.224px;
   cursor: pointer;
-  transition: transform 120ms ease-out;
+  transition: transform 200ms ease-out;
+}
+
+/* 마우스가 있는 환경에서만. 터치 기기에서 hover 가 눌린 채로 남는 것을 막습니다 */
+@media (hover: hover) and (pointer: fine) {
+  .keyword-chip:hover {
+    transform: scale(1.06);
+  }
 }
 
 .keyword-chip:active {
